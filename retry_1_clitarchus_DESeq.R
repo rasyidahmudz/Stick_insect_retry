@@ -491,6 +491,10 @@ ComplexUpset::upset(
 # [3rd] Effect of change in temp on acc10 and acc20 respectively
 # Focus on acc10 ONLY - Relevel test temp to 10C so that ref is test.temp=10
 dds_acc10 <- dds_filt
+dds_acc10$acclimation.temp <- relevel(
+  dds_acc10$acclimation.temp,
+  ref = "10"
+)
 dds_acc10$test.temp <- relevel(
   dds_acc10$test.temp,
   ref = "10"
@@ -645,7 +649,7 @@ ggplot(
 ) +
   geom_line(linewidth = 1) +
   geom_point(size = 3) +
-  scale_y_continuous(limits = c(0, 800)) +
+  scale_y_continuous(limits = c(0, 1000)) +
   scale_color_manual(
     values = c(
       "Up" = "green",
@@ -721,6 +725,10 @@ ComplexUpset::upset(
 
 # Focus on acc20 ONLY - Relevel test temp to 20C so that ref is test.temp=20
 dds_acc20 <- dds_filt
+dds_acc20$acclimation.temp <- relevel(
+  dds_acc20$acclimation.temp,
+  ref="20"
+)
 dds_acc20$test.temp <- relevel(
   dds_acc20$test.temp,
   ref="20"
@@ -876,7 +884,7 @@ ggplot(
 ) +
   geom_line(linewidth = 1) +
   geom_point(size = 3) +
-  scale_y_continuous(limits = c(0, 800)) +
+  scale_y_continuous(limits = c(0, 1000)) +
   scale_color_manual(
     values = c(
       "Up" = "green",
@@ -945,6 +953,21 @@ deg_sets_acc20 <- lapply(
 )
 sapply(deg_sets_acc10, length)
 sapply(deg_sets_acc20, length)
+
+# bea matrix
+shared_matrix <- outer(
+  names(deg_sets_acc10),
+  names(deg_sets_acc20),
+  Vectorize(function(x, y) {
+    length(intersect(
+      deg_sets_acc10[[x]],
+      deg_sets_acc20[[y]]
+    ))
+  })
+)
+rownames(shared_matrix) <- names(deg_sets_acc10)
+colnames(shared_matrix) <- names(deg_sets_acc20)
+shared_matrix
 
 # Make a dot plot of shared_matrix
 library(ggplot2)
