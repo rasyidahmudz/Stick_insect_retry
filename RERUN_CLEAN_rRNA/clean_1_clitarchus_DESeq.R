@@ -108,7 +108,7 @@ library(DESeq2)
 dds <- DESeqDataSetFromMatrix(
   countData = counts,
   colData = sampledata,
-  design = ~ -1 + acclimation.temp:test.temp + mass
+  design = ~ acclimation.temp * test.temp + mass
 )
 # Take a look:
 dds
@@ -149,7 +149,7 @@ percentVar <- round(100 * attr(pcaData, "percentVar"))
 
 # [ALL] plotPCA with ggplot2 by ACCLIMATION TEMP
 library(ggplot2)
-ggplot(pcaData, aes(PC1, PC2, color = acclimation.temp)) +
+plotPCA_acc.temp <- ggplot(pcaData, aes(PC1, PC2, color = acclimation.temp)) +
   geom_point(size = 3, alpha = 0.9) +
   
   scale_color_brewer(
@@ -171,7 +171,7 @@ ggplot(pcaData, aes(PC1, PC2, color = acclimation.temp)) +
   )
 
 # [ALL] plotPCA with ggplot2 by TEST TEMP
-ggplot(pcaData, aes(PC1, PC2, color = test.temp)) +
+plotPCA_test.temp <- ggplot(pcaData, aes(PC1, PC2, color = test.temp)) +
   geom_point(size = 3, alpha = 0.9) +
   
   scale_color_brewer(
@@ -199,7 +199,7 @@ ggplot(pcaData, aes(PC1, PC2, color = test.temp)) +
   )
 
 # [ALL] plotPCA with ggplot2 by MASS
-ggplot(pcaData, aes(PC1, PC2, color = mass)) +
+plotPCA_mass <- ggplot(pcaData, aes(PC1, PC2, color = mass)) +
   geom_point(size = 3) +
   scale_color_viridis_c() +
   xlab(paste0("PC1: ", percentVar[1], "% variance")) +
@@ -210,34 +210,12 @@ ggplot(pcaData, aes(PC1, PC2, color = mass)) +
     plot.title = element_text(hjust = 0.5)
   )
 
-# [ALL] plotPCA with ggplot2 by BATCH
-ggplot(pcaData, aes(PC1, PC2, color = batch)) +
-  geom_point(size = 3, alpha = 0.9) +
-  scale_color_brewer(
-    palette = "Dark2",
-    name = "Batch",
-    labels = c(
-      "1" = "1",
-      "2" = "2",
-      "3" = "3",
-      "4" = "4",
-      "0" = "NA"
-    )
-  ) +
-  xlab(paste0("PC1: ", percentVar[1], "% variance")) +
-  ylab(paste0("PC2: ", percentVar[2], "% variance")) +
-  ggtitle("PCA of samples by Batch") +
-  theme_bw() +
-  theme(
-    plot.title = element_text(hjust = 0.5)
-  )
-
-# Multi-factor interpretation
+# [ALL] plotPCA with ggplot2 by ACC.TEMP:TEST.TEMP interaction
 pcaData$group <- interaction(
   pcaData$acclimation.temp,
   pcaData$test.temp
 )
-ggplot(pcaData, aes(PC1, PC2, color = group)) +
+plotPCA_interaction <- ggplot(pcaData, aes(PC1, PC2, color = group)) +
   geom_point(size = 3, alpha = 0.9) +
   xlab(paste0("PC1: ", percentVar[1], "% variance")) +
   ylab(paste0("PC2: ", percentVar[2], "% variance")) +
@@ -247,10 +225,15 @@ ggplot(pcaData, aes(PC1, PC2, color = group)) +
     plot.title = element_text(hjust = 0.5)
   )
 
-# Combine indiv plots into one figure
-library(patchwork)
-(plot_S1 | plot_S2) /
-  (plot_S3 | plot_A)
+# Save PCA plots
+ggsave("./figures/plotPCA_acc.temp.png", plotPCA_acc.temp,
+       width = 8, height = 6, dpi = 300)
+ggsave("./figures/plotPCA_test.temp.png", plotPCA_test.temp,
+       width = 8, height = 6, dpi = 300)
+ggsave("./figures/plotPCA_mass.png", plotPCA_mass,
+       width = 8, height = 6, dpi = 300)
+ggsave("./figures/plotPCA_interaction.png", plotPCA_interaction,
+       width = 8, height = 6, dpi = 300)
 
 ### DIFFERENTIAL EXPRESSION ANALYSIS ###
 # Note: Ref is acclimation.temp=10 and test.temp=5
