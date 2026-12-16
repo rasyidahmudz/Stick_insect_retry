@@ -888,3 +888,249 @@ ggsave(
   dpi = 300,
   bg = "white"
 )
+
+### Module eigengene value tests ###
+## 1. Continuous temperature model ##
+library(dplyr)
+
+# Use existing eigengene and metadata objects
+MEs <- MEs0
+
+# Match sample metadata to eigengene order
+sampledata <- sampledata[
+  match(rownames(MEs), rownames(sampledata)),
+]
+
+stopifnot(
+  identical(rownames(MEs), rownames(sampledata))
+)
+
+# Convert temperature variables to numeric
+sampledata$acclimation.temp <- as.numeric(
+  as.character(sampledata$acclimation.temp)
+)
+
+sampledata$test.temp <- as.numeric(
+  as.character(sampledata$test.temp)
+)
+
+# Centre temperature variables
+df <- sampledata
+
+df$acclimation_c <- df$acclimation.temp - 15
+df$test_c <- df$test.temp - 20
+
+# Confirm sample IDs match
+stopifnot(all(rownames(df) %in% rownames(MEs0)))
+
+# Get the 18 retained module eigengene names
+retained_modules <- paste0("ME", retained_module_key$Module_Number)
+
+# Check that all retained modules exist in MEs0
+stopifnot(all(retained_modules %in% colnames(MEs0)))
+
+# Check retained modules
+retained_modules
+length(retained_modules)
+
+# Run models for all 18 modules
+# Create an empty results dataframe
+continuous_results <- data.frame(
+  Module = retained_modules,
+  Acclimation_p = NA_real_,
+  Test_p = NA_real_,
+  Interaction_p = NA_real_,
+  R_squared = NA_real_
+)
+
+# Run linear models for each retained module
+for (i in seq_along(retained_modules)) {
+  
+  module <- retained_modules[i]
+  
+  # Add module eigengene to dataframe
+  df$ME <- MEs0[rownames(df), module]
+  
+  # Fit linear model
+  model <- lm(ME ~ acclimation_c * test_c, data = df)
+  
+  # Extract model summary
+  model_summary <- summary(model)
+  
+  # Extract p-values
+  continuous_results$Acclimation_p[i] <-
+    model_summary$coefficients["acclimation_c", "Pr(>|t|)"]
+  
+  continuous_results$Test_p[i] <-
+    model_summary$coefficients["test_c", "Pr(>|t|)"]
+  
+  continuous_results$Interaction_p[i] <-
+    model_summary$coefficients["acclimation_c:test_c", "Pr(>|t|)"]
+  
+  # Extract R-squared
+  continuous_results$R_squared[i] <- model_summary$r.squared
+}
+
+# View results
+print(continuous_results)
+
+# Apply BH correction
+continuous_results$Acclimation_FDR <-
+  p.adjust(continuous_results$Acclimation_p, method = "BH")
+
+continuous_results$Test_FDR <-
+  p.adjust(continuous_results$Test_p, method = "BH")
+
+continuous_results$Interaction_FDR <-
+  p.adjust(continuous_results$Interaction_p, method = "BH")
+
+# View final results
+print(continuous_results)
+
+# Identify significant modules...
+
+# Modules with significant acclimation effects
+subset(continuous_results, Acclimation_FDR < 0.05)
+
+# Modules with significant test temperature effects
+subset(continuous_results, Test_FDR < 0.05)
+
+# Modules with significant interactions
+subset(continuous_results, Interaction_FDR < 0.05)
+
+## 2. Reciprocal interaction test ##
+# Subset four treatment combinations
+# Keep only 10°C and 20°C acclimation/test combinations
+reciprocal_data <- sampledata %>%
+  filter(
+    acclimation.temp %in% c(10, 20),
+    test.temp %in% c(10, 20)
+  )
+
+# Check replicate numbers
+table(
+  reciprocal_data$acclimation.temp,
+  reciprocal_data$test.temp
+)
+
+library(car)
+
+# Make temperatures categorical
+reciprocal_data$acclimation.temp <- factor(
+  reciprocal_data$acclimation.temp,
+  levels = c(10, 20)
+)
+
+reciprocal_data$test.temp <- factor(
+  reciprocal_data$test.temp,
+  levels = c(10, 20)
+)
+
+# Select the 18 retained modules
+reciprocal_modules <- paste0(
+  "ME",
+  retained_module_key$Module_Color
+)
+
+# Check module names
+stopifnot(all(reciprocal_modules %in% colnames(MEs)))
+
+# Set up results
+reciprocal_results <- data.frame(
+  Module = reciprocal_modules,
+  Acclimation_p = NA_real_,
+  Test_p = NA_real_,
+  Interaction_p = NA_real_,
+  R_squared = NA_real_
+)
+
+# Run models
+for (i in seq_along(reciprocal_modules)) {
+  
+  module <- reciprocal_modules[i]
+  
+  # Align eigengenes and treatment data by sample ID
+  ids <- intersect(
+    rownames(reciprocal_data),
+    rownames(MEs)
+  )
+  
+  df <- data.frame(
+    ME = MEs[ids, module],
+    acclimation.temp = reciprocal_data[ids, "acclimation.temp"],
+    test.temp = reciprocal_data[ids, "test.temp"]
+  )
+  
+  # Sum-to-zero contrasts for Type III tests
+  model <- lm(
+    ME ~ acclimation.temp * test.temp,
+    data = df,
+    contrasts = list(
+      acclimation.temp = "contr.sum",
+      test.temp = "contr.sum"
+    )
+  )
+  
+  # Type III ANOVA
+  tests <- car::Anova(model, type = 3)
+  
+  # Extract p-values
+  reciprocal_results$Acclimation_p[i] <-
+    tests["acclimation.temp", "Pr(>F)"]
+  
+  reciprocal_results$Test_p[i] <-
+    tests["test.temp", "Pr(>F)"]
+  
+  reciprocal_results$Interaction_p[i] <-
+    tests["acclimation.temp:test.temp", "Pr(>F)"]
+  
+  reciprocal_results$R_squared[i] <-
+    summary(model)$r.squared
+}
+
+# BH correction
+reciprocal_results$Acclimation_FDR <- p.adjust(
+  reciprocal_results$Acclimation_p,
+  method = "BH"
+)
+
+reciprocal_results$Test_FDR <- p.adjust(
+  reciprocal_results$Test_p,
+  method = "BH"
+)
+
+reciprocal_results$Interaction_FDR <- p.adjust(
+  reciprocal_results$Interaction_p,
+  method = "BH"
+)
+
+# Sort by interaction FDR
+reciprocal_results <- reciprocal_results[
+  order(reciprocal_results$Interaction_FDR),
+]
+
+# Add Module_Color by matching the eigengene name
+reciprocal_results$Module_Color <- sub("^ME", "", reciprocal_results$Module)
+
+# Add Module_ID
+reciprocal_results$Module_ID <- retained_module_key$Module_ID[
+  match(reciprocal_results$Module_Color,
+        retained_module_key$Module_Color)
+]
+
+# Reorder columns
+reciprocal_results <- reciprocal_results[, c(
+  "Module_ID",
+  "Module",
+  "Module_Color",
+  setdiff(
+    colnames(reciprocal_results),
+    c("Module_ID", "Module", "Module_Color")
+  )
+)]
+
+print(reciprocal_results)
+
+# None of the 18 retained modules show a statistically significant interaction
+# after correcting for multiple testing at an FDR threshold of 0.05.
+
